@@ -306,14 +306,14 @@ function uE(m){const e=$("#uerr");if(e)e.textContent=m}
 function vUsers(){
   if(uPw){const u=D().users.find(x=>x.id===uPw);return `<div class="card"><b>Đổi mật khẩu: ${esc(u.name)}</b><input id="np" type="text" placeholder="Mật khẩu mới" style="margin-top:8px"><div class="low" id="uerr" style="min-height:20px"></div><div class="row"><button class="g" onclick="uPw=null;render()">Hủy</button><button onclick="savePw()">Lưu</button></div></div>`}
   if(uEdit){const u=uEdit,p=u.perms||{};return `<div class="card"><b>${u.id?"Sửa tài khoản":"Tạo tài khoản mới"}</b><div class="low" id="uerr" style="min-height:20px"></div>
-  ${u.id?"":`<select id="ur" onchange="uRole(this.value)"><option value="staff" ${u.role!=="customer"?"selected":""}>Nhân viên</option><option value="customer" ${u.role==="customer"?"selected":""}>Khách hàng</option></select>`}<input id="un" placeholder="Họ tên hiển thị" value="${esc(u.name)}"><input id="uu" placeholder="Tên đăng nhập" autocapitalize="none" value="${esc(u.username)}" ${u.id?"disabled":""}>
-  ${u.id?"":`<input id="up" type="text" placeholder="Mật khẩu" value="${esc(u.pw||"")}">`}${u.role==="customer"&&!u.id?`<input id="uph" placeholder="Số điện thoại"><input id="uad" placeholder="Địa chỉ giao hàng"><select id="ucid"><option value="">Tạo hồ sơ khách mới</option>${D().customers.map(c=>`<option value="${c.id}">Liên kết: ${esc(c.name)}${c.addr?" · "+esc(c.addr):""}</option>`).join("")}</select>`:""}
+  ${u.role==="admin"?"":`<select id="ur" onchange="uRole(this.value)"><option value="staff" ${u.role!=="customer"?"selected":""}>Nhân viên</option><option value="customer" ${u.role==="customer"?"selected":""}>Khách hàng</option></select>`}<input id="un" placeholder="Họ tên hiển thị" value="${esc(u.name)}"><input id="uu" placeholder="Tên đăng nhập" autocapitalize="none" value="${esc(u.username)}" ${u.id?"disabled":""}>
+  ${u.id?"":`<input id="up" type="text" placeholder="Mật khẩu" value="${esc(u.pw||"")}">`}${u.role==="customer"?`${!u.cid?`<input id="uph" placeholder="Số điện thoại"><input id="uad" placeholder="Địa chỉ giao hàng">`:""}<select id="ucid"><option value="">Tạo hồ sơ khách mới</option>${D().customers.map(c=>`<option value="${c.id}" ${c.id==u.cid?"selected":""}>Liên kết: ${esc(c.name)}${c.addr?" · "+esc(c.addr):""}</option>`).join("")}</select>`:""}
   <select id="us"><option value="1" ${u.active!==false?"selected":""}>Hoạt động</option><option value="0" ${u.active===false?"selected":""}>Khóa</option></select>
   ${u.role==="customer"?`<div class="mut" style="margin-bottom:10px">Tài khoản khách hàng: chỉ xem sản phẩm, đặt hàng và theo dõi đơn.</div>`:u.role==="admin"?`<div class="mut" style="margin-bottom:10px">Quản trị viên có toàn quyền.</div>`:`<div class="row" style="margin-bottom:4px"><b>Phân quyền</b><button class="g" style="padding:4px 8px;font-size:12px" onclick="allPm(true)">Chọn tất cả</button><button class="g" style="padding:4px 8px;font-size:12px" onclick="allPm(false)">Bỏ chọn</button></div>
   ${PERMS.map(([k,l])=>`<label class="row" style="gap:10px;justify-content:flex-start;padding:6px 0"><input type="checkbox" name="pm" value="${k}" style="width:20px;height:20px;margin:0;flex:0 0 auto" ${p[k]?"checked":""}><span>${l}</span></label>`).join("")}`}
   <div class="row" style="margin-top:8px"><button class="g" onclick="uEdit=null;render()">Hủy</button><button onclick="saveU()">Lưu</button></div></div>`}
   const self=me().id;
-  return `<h3 style="margin:4px 0 10px">Quản lý Tài khoản &amp; Phân quyền</h3><button style="width:100%;margin-bottom:10px" onclick="uEdit={name:'',username:'',active:true,role:'staff',perms:{sell:true}};render()">+ Tạo tài khoản</button>
+  return `<h3 style="margin:4px 0 10px">Quản lý Tài khoản &amp; Phân quyền</h3><button style="width:100%;margin-bottom:10px" onclick="uEdit={name:'',username:'',active:true,role:'staff',perms:{sell:true}};render()">+ Tạo tài khoản</button>${typeof sb!=="undefined"&&sb?`<div class="mut" style="margin:-4px 0 10px">Nếu tạo ở đây báo lỗi email, hãy tạo trong Supabase (Authentication → Users → Add user, email tên@hpcoffee.app, tích Auto Confirm). Tài khoản sẽ hiện ở đây ở trạng thái Khóa: bấm Sửa quyền để chọn loại, cấp quyền rồi chọn Hoạt động.</div>`:""}
   <div class="card">${D().users.map(u=>`<div class="item" style="align-items:flex-start"><div><b>${esc(u.name)}</b> <span class="tag">${roleName(u)}</span> <span class="tag" style="color:${u.active?"var(--ok)":"var(--bad)"}">${u.active?"Hoạt động":"Khóa"}</span><div class="mut">@${esc(u.username)} · ${u.role==="admin"?"Toàn quyền":u.role==="customer"?"Đặt hàng":Object.values(u.perms||{}).filter(Boolean).length+"/"+PERMS.length+" quyền"}</div></div>
   <div class="f0" style="display:flex;flex-direction:column;gap:6px"><button class="g" onclick="uEdit=D().users.find(x=>x.id===${u.id});render()">Sửa quyền</button><button class="g" onclick="uPw=${u.id};render()">Đổi mật khẩu</button>${u.id===self?"":`<button class="g" onclick="lockU(${u.id})">${u.active?"Khóa":"Mở khóa"}</button><button class="g" onclick="del('u',${u.id})">Xóa</button>`}</div></div>`).join("")}</div>`;
 }
@@ -890,8 +890,13 @@ async function saveU(){
   const name=$("#un").value.trim(),pm={};document.querySelectorAll('input[name="pm"]:checked').forEach(e=>{pm[e.value]=true});
   if(!name)return uE("Hãy nhập họ tên hiển thị");
   const act=$("#us").value==="1";
-  if(uEdit.id){const id=uEdit.id,role=uEdit.role;
-    await run(async()=>{const o={full_name:name,active:id===me().id?true:act};if(role!=="admin")o.perms=role==="customer"?{}:pm;await qy(sb.from("profiles").update(o).eq("id",id));uEdit=null},"Đã lưu tài khoản");return}
+  if(uEdit.id){const id=uEdit.id,role=uEdit.role==="admin"?"admin":($("#ur")?$("#ur").value:uEdit.role),ucid=role==="customer"&&$("#ucid")?$("#ucid").value:"",ph=$("#uph")?$("#uph").value.trim():"",ad=$("#uad")?$("#uad").value.trim():"",had=uEdit.cid;
+    await run(async()=>{let cid=had||null;
+      if(role==="customer"){if(ucid)cid=+ucid;else if(!cid){const r=await qy(sb.from("customers").insert({name,phone:ph,addr:ad,note:"Tài khoản đặt hàng"}).select("id").single());cid=r.id}}
+      const o={full_name:name,active:id===me().id?true:act,role};
+      if(role!=="admin")o.perms=role==="customer"?{}:pm;
+      if(role==="customer")o.customer_id=cid;
+      await qy(sb.from("profiles").update(o).eq("id",id));uEdit=null},"Đã lưu tài khoản");return}
   const un=$("#uu").value.trim().toLowerCase().replace(/\s+/g,""),pw=$("#up").value;
   if(!/^[a-z0-9._-]+$/.test(un)||pw.length<6)return uE("Tên đăng nhập: chữ không dấu hoặc số. Mật khẩu từ 6 ký tự.");
   if(D().users.some(x=>x.username===un))return uE("Tên đăng nhập đã tồn tại");
@@ -905,7 +910,10 @@ async function saveU(){
       if(r.error)throw r.error;
       const nid=r.data&&r.data.user&&r.data.user.id;if(!nid)throw new Error("Không tạo được tài khoản");
       await qy(sb.from("profiles").update({role,active:act,perms:role==="customer"?{}:pm,customer_id:cid,full_name:name}).eq("id",nid));
-    }catch(e){if(made&&cid){try{await sb.from("customers").delete().eq("id",cid)}catch(x){}}throw e}
+    }catch(e){if(made&&cid){try{await sb.from("customers").delete().eq("id",cid)}catch(x){}}
+      const em=(e&&e.message)||"";
+      if(/invalid/i.test(em)&&/mail/i.test(em)){uE("Supabase không cho tạo tài khoản mới từ app với email giả \""+un+"@hpcoffee.app\". Cách xử lý: vào Supabase → Authentication → Users → Add user → Create new user, nhập email "+un+"@hpcoffee.app, đặt mật khẩu, tích Auto Confirm User. Sau đó quay lại tab Tài khoản: tài khoản mới hiện ở trạng thái Khóa, bấm Sửa quyền để chọn loại, cấp quyền và chọn Hoạt động.");throw new Error("Chưa tạo được tài khoản, xem hướng dẫn trong khung đỏ")}
+      throw e}
     uEdit=null},"Đã tạo tài khoản")}
 async function savePw(){const p=$("#np").value;if(p.length<6)return uE("Mật khẩu từ 6 ký tự");const id=uPw;busy(true);
   try{const r=await sb.rpc("admin_set_password",{p_user:id,p_password:p});if(r.error)throw r.error;uPw=null;toast("Đã đổi mật khẩu",true);render()}
