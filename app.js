@@ -315,7 +315,7 @@ function vUsers(){
   const self=me().id;
   return `<h3 style="margin:4px 0 10px">Quản lý Tài khoản &amp; Phân quyền</h3><button style="width:100%;margin-bottom:10px" onclick="uEdit={name:'',username:'',active:true,role:'staff',perms:{sell:true}};render()">+ Tạo tài khoản</button>${typeof sb!=="undefined"&&sb?`<div class="mut" style="margin:-4px 0 10px">Nếu tạo ở đây báo lỗi email, hãy tạo trong Supabase (Authentication → Users → Add user, email tên@hpcoffee.app, tích Auto Confirm). Tài khoản sẽ hiện ở đây ngay (loại Nhân viên, chưa có quyền nào): bấm Sửa quyền để chọn loại và cấp quyền.</div>`:""}
   <div class="card">${D().users.map(u=>`<div class="item" style="align-items:flex-start"><div><b>${esc(u.name)}</b> <span class="tag">${roleName(u)}</span> <span class="tag" style="color:${u.active?"var(--ok)":"var(--bad)"}">${u.active?"Hoạt động":"Khóa"}</span><div class="mut">@${esc(u.username)} · ${u.role==="admin"?"Toàn quyền":u.role==="customer"?"Đặt hàng":Object.values(u.perms||{}).filter(Boolean).length+"/"+PERMS.length+" quyền"}</div></div>
-  <div class="f0" style="display:flex;flex-direction:column;gap:6px"><button class="g" onclick="uEdit=D().users.find(x=>x.id===${u.id});render()">Sửa quyền</button><button class="g" onclick="uPw=${u.id};render()">Đổi mật khẩu</button>${u.id===self?"":`<button class="g" onclick="lockU(${u.id})">${u.active?"Khóa":"Mở khóa"}</button><button class="g" onclick="del('u',${u.id})">Xóa</button>`}</div></div>`).join("")}</div>`;
+  <div class="f0" style="display:flex;flex-direction:column;gap:6px"><button class="g" onclick="uEdit=D().users.find(x=>x.id==='${u.id}');render()">Sửa quyền</button><button class="g" onclick="uPw='${u.id}';render()">Đổi mật khẩu</button>${u.id===self?"":`<button class="g" onclick="lockU('${u.id}')">${u.active?"Khóa":"Mở khóa"}</button><button class="g" onclick="del('u','${u.id}')">Xóa</button>`}</div></div>`).join("")}</div>`;
 }
 function allPm(v){document.querySelectorAll('input[name="pm"]').forEach(e=>{e.checked=v})}
 function lockU(id){const u=D().users.find(x=>x.id===id);if(u&&u.id!==me().id){u.active=!u.active;store.save();render()}}
@@ -736,7 +736,8 @@ function busy(on){let e=document.getElementById("busy");if(on&&!e){e=document.cr
 function errMsg(e){const m=(e&&e.message)||String(e);return /fetch|network|Failed to|Load failed/i.test(m)?"Không kết nối được máy chủ. Hãy kiểm tra mạng.":m}
 async function rpc(n,a){const r=await sb.rpc(n,a||{});if(r.error)throw r.error;return r.data}
 async function qy(p){const r=await p;if(r.error)throw r.error;return r.data}
-async function run(fn,okMsg){busy(true);try{await fn();await loadAll();render();if(okMsg)toast(okMsg,true)}catch(e){toast(errMsg(e))}finally{busy(false)}}
+async function run(fn,okMsg){busy(true);try{await fn();let ok=true;try{await loadAll()}catch(e){ok=false}render();
+  if(!ok)toast("Thao tác đã được lưu nhưng chưa tải lại được dữ liệu mới. Đừng làm lại, hãy kiểm tra mạng.");else if(okMsg)toast(okMsg,true)}catch(e){toast(errMsg(e))}finally{busy(false)}}
 
 // ---------- đăng nhập ----------
 function mapProfile(p){return {id:p.id,name:p.full_name||p.username,username:p.username,role:p.role,active:p.active,perms:p.perms||{},cid:p.customer_id}}
@@ -766,7 +767,7 @@ async function afterLogin(){
   const p=r.data;
   if(!p){await sb.auth.signOut();return {ok:false,msg:"Tài khoản chưa có hồ sơ. Hãy liên hệ quản trị viên."}}
   if(!p.active){await sb.auth.signOut();return {ok:false,msg:"Tài khoản chưa được kích hoạt hoặc đã bị khóa. Hãy liên hệ quản trị viên."}}
-  ME=mapProfile(p);store.data=emptyData();await loadAll();startSync();tab=firstTab();render();return {ok:true}}
+  ME=mapProfile(p);store.data=emptyData();try{await loadAll()}catch(e){ME=null;throw e}startSync();tab=firstTab();render();return {ok:true}}
 async function initOnline(){
   if(!sb){BOOT=false;showLogin();return}
   try{const s=await sb.auth.getSession();BOOT=false;
@@ -777,26 +778,29 @@ async function logout(){stopSync();try{await sb.auth.signOut()}catch(e){}ME=null
 // ---------- tải dữ liệu ----------
 async function loadAll(){
   const u=ME;if(!u)return;
-  const g=async p=>{if(!p)return [];try{const r=await p;return r.error?[]:(r.data||[])}catch(e){return []}};
-  const ordv=can("orders")||can("report")||can("debt"),F=(t,o)=>sb.from(t).select("*").order(o||"id");
+  // Lỗi mạng / máy chủ / phiên hết hạn: báo lỗi để giữ dữ liệu đang có. Lỗi khác (không có quyền...): coi như danh sách trống.
+  const g=async p=>{if(!p)return [];const r=await p;if(r.error){const c=r.status||0;if(c<400||c===401||c===408||c===429||c>=500)throw r.error;return []}return r.data||[]};
+  // Supabase trả tối đa 1000 dòng mỗi lần nên phải tải từng trang cho đến hết
+  const F=async(t,o)=>{const out=[];for(;;){const a=await g(sb.from(t).select("*").order(o||"id").range(out.length,out.length+999));out.push(...a);if(a.length<1000)return out}};
+  const ordv=can("orders")||can("report")||can("debt");
   const [shop,prods,cust,leads,ords,items,rets,reqs,notes,pays,cash,shifts,sups,purs,spays,stks,profs]=await Promise.all([
     g(sb.from("shop_settings").select("*").limit(1)),
-    g(can("products")||can("profit")?F("products"):F("products_public")),
-    g(F("customers")),
-    g(can("customers")?F("leads"):null),
-    g(ordv?F("orders").range(0,4999):null),
-    g(ordv?(can("profit")?sb.from("order_items").select("*").range(0,19999):sb.from("order_lines").select("*").range(0,19999)):null),
-    g(can("orders")||can("report")?sb.from("order_returns").select("*"):null),
-    g(F("requests")),
-    g(F("notifications")),
-    g(can("debt")||can("report")?sb.from("debt_payments").select("*"):null),
-    g(can("cash")||can("report")?F("cash_entries"):null),
-    g(can("cash")?F("shifts"):null),
-    g(can("products")?F("suppliers"):null),
-    g(can("products")?F("purchases"):null),
-    g(can("products")?sb.from("supplier_payments").select("*"):null),
-    g(can("products")?F("stock_checks"):null),
-    g(u.role==="admin"?F("profiles","created_at"):null)]);
+    can("products")||can("profit")?F("products"):F("products_public"),
+    F("customers"),
+    can("customers")?F("leads"):[],
+    ordv?F("orders"):[],
+    ordv?(can("profit")?F("order_items"):F("order_lines")):[],
+    can("orders")||can("report")?F("order_returns"):[],
+    F("requests"),
+    F("notifications"),
+    can("debt")||can("report")?F("debt_payments"):[],
+    can("cash")||can("report")?F("cash_entries"):[],
+    can("cash")?F("shifts"):[],
+    can("products")?F("suppliers"):[],
+    can("products")?F("purchases"):[],
+    can("products")?F("supplier_payments"):[],
+    can("products")?F("stock_checks"):[],
+    u.role==="admin"?F("profiles","created_at"):[]]);
   const d=emptyData();
   d.shop=(shop[0]&&shop[0].shop_name)||"H&P COFFEE";
   d.bank={bin:(shop[0]&&shop[0].bank_bin)||"",acc:(shop[0]&&shop[0].bank_acc)||"",name:(shop[0]&&shop[0].bank_name)||""};
@@ -852,7 +856,7 @@ async function ordSave(){const c=$("#oc").value,p=$("#op2").value,id=ordEdit.id;
 async function delYes(){const {k,id}=delAsk;delAsk=null;
   await run(async()=>{
     if(k==="o")await rpc("void_order",{p_order:id,p_why:"Hủy đơn"});
-    else if(k==="u")await adminFn({action:"delete",id},"xóa tài khoản");
+    else if(k==="u")await adminFn({action:"delete",user_id:id},"xóa tài khoản");
     else{const tb={p:"products",c:"customers",l:"leads",e:"cash_entries",s:"suppliers"}[k];await qy(sb.from(tb).delete().eq("id",id))}},"Đã xóa")}
 
 // ---------- sản phẩm / khách / khách tiềm năng ----------
@@ -927,7 +931,7 @@ async function saveU(){
       customer_id:ucid?+ucid:null,customer:{name,phone:ph,addr:ad}},"tạo tài khoản");
     uEdit=null},"Đã tạo tài khoản")}
 async function savePw(){const p=$("#np").value;if(p.length<6)return uE("Mật khẩu từ 6 ký tự");const id=uPw;busy(true);
-  try{await adminFn({action:"set_password",id,password:p},"đổi mật khẩu");uPw=null;toast("Đã đổi mật khẩu",true);render()}
+  try{await adminFn({action:"set_password",user_id:id,password:p},"đổi mật khẩu");uPw=null;toast("Đã đổi mật khẩu",true);render()}
   catch(e){uE(errMsg(e))}finally{busy(false)}}
 async function lockU(id){const u=D().users.find(x=>x.id===id);if(!u||id===me().id)return;await run(()=>qy(sb.from("profiles").update({active:!u.active}).eq("id",id)))}
 async function myPw(){const u=me(),o=$("#op").value,n=$("#np2").value,m=$("#merr");
@@ -1019,7 +1023,7 @@ async function doSpin(){if(W.spinning)return;W.spinning=true;busy(true);
     const target=360*6+(360-(idx+.5)*per)+(Math.random()-.5)*per*.6,g=document.getElementById("whg");
     if(g){g.style.transition="transform 4.6s cubic-bezier(.12,.6,.08,1)";g.style.transform="rotate("+target+"deg)"}
     await new Promise(x=>setTimeout(x,4800));
-    W.lastAngle=target%360;W.result=res;await loadAll();W.showRes=true;chime();render()}
+    W.lastAngle=target%360;W.result=res;try{await loadAll()}catch(e){}W.showRes=true;chime();render()}
   catch(e){toast(errMsg(e))}finally{W.spinning=false;busy(false)}}
 function wheelModal(){if(!W.showRes||!W.result)return "";const r=W.result;
   return ovl(`<div style="position:relative;overflow:hidden;text-align:center;padding:6px">${confetti()}<div style="font-size:42px">🎉</div><h3 style="margin:6px 0">Chúc mừng bạn!</h3><div>Bạn đã trúng</div><div style="font-size:20px;font-weight:800;margin:8px 0">${esc(r.prize_name)}</div>${r.voucher_code?`<div class="mut">Mã voucher của bạn</div><div style="font-family:monospace;font-size:20px;font-weight:700;letter-spacing:1px">${esc(r.voucher_code)}</div><div class="mut">Giá trị ${fmt(r.prize_value)} · hết hạn ${new Date(r.expires_at).toLocaleDateString("vi-VN")}</div><button class="g" style="margin-top:8px" onclick="copyText('${esc(r.voucher_code)}').then(()=>toast('Đã sao chép mã',true))">📋 Sao chép mã</button>`:`<div class="mut">Cửa hàng sẽ liên hệ và giao quà cho bạn sớm nhất.</div>`}<button style="width:100%;margin-top:12px" onclick="W.showRes=false;render()">Đóng</button></div>`)}
