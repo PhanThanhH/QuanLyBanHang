@@ -852,7 +852,8 @@ async function ordSave(){const c=$("#oc").value,p=$("#op2").value,id=ordEdit.id;
 async function delYes(){const {k,id}=delAsk;delAsk=null;
   await run(async()=>{
     if(k==="o")await rpc("void_order",{p_order:id,p_why:"Hủy đơn"});
-    else{const tb={p:"products",c:"customers",l:"leads",u:"profiles",e:"cash_entries",s:"suppliers"}[k];await qy(sb.from(tb).delete().eq("id",id))}},"Đã xóa")}
+    else if(k==="u")await adminFn({action:"delete",id},"xóa tài khoản");
+    else{const tb={p:"products",c:"customers",l:"leads",e:"cash_entries",s:"suppliers"}[k];await qy(sb.from(tb).delete().eq("id",id))}},"Đã xóa")}
 
 // ---------- sản phẩm / khách / khách tiềm năng ----------
 async function saveP(){const o={name:$("#n").value.trim(),sku:$("#s").value.trim(),cost:+$("#c").value||0,price:+$("#pr").value||0,stock:+$("#st").value||0,min_stock:+$("#mi").value||0,tiers:tierVals()};if(!o.name)return;
@@ -886,6 +887,25 @@ async function saveStk(){const items=[];D().products.forEach(p=>{const r=stkForm
   await run(async()=>{await rpc("apply_stock_check",{p_items:items,p_note:n});stkForm=null},"Đã cập nhật tồn kho")}
 
 // ---------- tài khoản ----------
+// Gọi Edge Function "admin-users" (tạo / đổi mật khẩu / xóa tài khoản đăng nhập). Tách rõ lỗi khỏi bước cập nhật bảng phân quyền.
+async function adminFn(body,what){
+  let r;
+  try{r=await sb.functions.invoke("admin-users",{body})}
+  catch(e){r={error:e}}
+  if(r.error){
+    let msg="",st=0;const er=r.error;
+    try{if(er.context&&typeof er.context.json==="function"){st=er.context.status||0;const j=await er.context.json();msg=(j&&j.error)||""}}catch(x){}
+    if(!msg){
+      if(/FunctionsFetchError|Failed to send|fetch/i.test(String(er.name||"")+String(er.message||"")))
+        msg="Chưa kết nối được chức năng quản lý tài khoản (Edge Function \"admin-users\"). Hãy kiểm tra đã Deploy function này trong Supabase → Edge Functions.";
+      else if(st===404||/not found/i.test(er.message||""))msg="Chưa cài Edge Function \"admin-users\" trong Supabase. Hãy Deploy theo hướng dẫn.";
+      else msg=er.message||"Lỗi không xác định";
+    }
+    throw new Error("Lỗi khi "+what+": "+msg);
+  }
+  if(r.data&&r.data.error)throw new Error("Lỗi khi "+what+": "+r.data.error);
+  return r.data;
+}
 async function saveU(){
   const name=$("#un").value.trim(),pm={};document.querySelectorAll('input[name="pm"]:checked').forEach(e=>{pm[e.value]=true});
   if(!name)return uE("Hãy nhập họ tên hiển thị");
@@ -902,22 +922,13 @@ async function saveU(){
   if(D().users.some(x=>x.username===un))return uE("Tên đăng nhập đã tồn tại");
   const role=uEdit.role==="customer"?"customer":"staff",ucid=role==="customer"?$("#ucid").value:"",ph=role==="customer"?$("#uph").value.trim():"",ad=role==="customer"?$("#uad").value.trim():"";
   await run(async()=>{
-    let cid=null,made=false;
-    if(role==="customer"){if(ucid)cid=+ucid;else{const r=await qy(sb.from("customers").insert({name,phone:ph,addr:ad,note:"Tài khoản đặt hàng"}).select("id").single());cid=r.id;made=true}}
-    try{
-      const tmp=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
-      const r=await tmp.auth.signUp({email:un+MAILD,password:pw,options:{data:{username:un,full_name:name}}});
-      if(r.error)throw r.error;
-      const nid=r.data&&r.data.user&&r.data.user.id;if(!nid)throw new Error("Không tạo được tài khoản");
-      await qy(sb.from("profiles").update({role,active:act,perms:role==="customer"?{}:pm,customer_id:cid,full_name:name}).eq("id",nid));
-    }catch(e){if(made&&cid){try{await sb.from("customers").delete().eq("id",cid)}catch(x){}}
-      const em=(e&&e.message)||"";
-      if((/invalid/i.test(em)&&/mail/i.test(em))||/signups? not allowed|signup.*disabled/i.test(em)){uE("Supabase không cho tạo tài khoản mới từ app với email giả \""+un+"@hpcoffee.app\". Cách xử lý: vào Supabase → Authentication → Users → Add user → Create new user, nhập email "+un+"@hpcoffee.app, đặt mật khẩu, tích Auto Confirm User. Sau đó quay lại tab Tài khoản: tài khoản mới hiện ngay trong danh sách (loại Nhân viên, chưa có quyền nào), bấm Sửa quyền để chọn loại và cấp quyền.");throw new Error("Chưa tạo được tài khoản, xem hướng dẫn trong khung đỏ")}
-      throw e}
+    // Bước 1: tạo tài khoản đăng nhập (Auth) qua Edge Function
+    await adminFn({action:"create",username:un,password:pw,full_name:name,role,active:act,perms:role==="customer"?{}:pm,
+      customer_id:ucid?+ucid:null,customer:{name,phone:ph,addr:ad}},"tạo tài khoản");
     uEdit=null},"Đã tạo tài khoản")}
 async function savePw(){const p=$("#np").value;if(p.length<6)return uE("Mật khẩu từ 6 ký tự");const id=uPw;busy(true);
-  try{const r=await sb.rpc("admin_set_password",{p_user:id,p_password:p});if(r.error)throw r.error;uPw=null;toast("Đã đổi mật khẩu",true);render()}
-  catch(e){uE(/admin_set_password|schema cache|function/i.test((e&&e.message)||"")?"Chưa cài tính năng đổi mật khẩu cho người khác. Hãy chạy file schema_patch1.sql trong Supabase.":errMsg(e))}finally{busy(false)}}
+  try{await adminFn({action:"set_password",id,password:p},"đổi mật khẩu");uPw=null;toast("Đã đổi mật khẩu",true);render()}
+  catch(e){uE(errMsg(e))}finally{busy(false)}}
 async function lockU(id){const u=D().users.find(x=>x.id===id);if(!u||id===me().id)return;await run(()=>qy(sb.from("profiles").update({active:!u.active}).eq("id",id)))}
 async function myPw(){const u=me(),o=$("#op").value,n=$("#np2").value,m=$("#merr");
   if(n.length<6){m.className="low";m.textContent="Mật khẩu mới từ 6 ký tự";return}
