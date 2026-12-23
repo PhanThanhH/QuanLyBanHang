@@ -51,6 +51,7 @@ class NetAdminGUI:
         root.title("netadmin — Quản trị thiết bị mạng LAN")
         root.geometry("760x640")
         root.minsize(680, 560)
+        self._set_window_icon()
 
         self._build_connection_frame()
         self._build_variables_frame()
@@ -60,6 +61,25 @@ class NetAdminGUI:
         if self.profiles:
             self.profile_combo.current(0)
             self._on_profile_change()
+
+    def _set_window_icon(self) -> None:
+        """Best-effort window/taskbar icon; silently ignored if unavailable."""
+        from .paths import asset_path
+
+        ico = asset_path("netadmin.ico")
+        try:
+            if ico.exists():
+                self.root.iconbitmap(str(ico))  # Windows .ico
+                return
+        except Exception:
+            pass
+        try:  # cross-platform fallback via PNG
+            png = asset_path("netadmin-icon.png")
+            if png.exists():
+                self._icon_img = tk.PhotoImage(file=str(png))
+                self.root.iconphoto(True, self._icon_img)
+        except Exception:
+            pass
 
     # -- layout ---------------------------------------------------------
     def _build_connection_frame(self) -> None:

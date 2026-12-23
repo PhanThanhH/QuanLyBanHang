@@ -34,3 +34,15 @@ def default_profile_dir() -> Path:
         return external  # may not exist yet; caller handles empty
     # running from source: <repo>/netadmin/.. /profiles
     return Path(__file__).resolve().parent.parent / "profiles"
+
+
+def asset_path(name: str) -> Path:
+    """Locate a bundled asset file (e.g. an icon), frozen or from source."""
+    if is_frozen():
+        meipass = getattr(sys, "_MEIPASS", None)
+        if meipass:
+            cand = Path(meipass) / "assets" / name
+            if cand.exists():
+                return cand
+        return Path(sys.executable).resolve().parent / "assets" / name
+    return Path(__file__).resolve().parent.parent / "assets" / name

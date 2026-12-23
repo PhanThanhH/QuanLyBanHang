@@ -15,7 +15,11 @@ a = Analysis(
     ["run_gui.py"],
     pathex=["."],
     binaries=[],
-    datas=[("profiles", "profiles")],   # bundled fallback profiles
+    datas=[
+        ("profiles", "profiles"),              # bundled fallback profiles
+        ("assets/netadmin.ico", "assets"),     # window icon
+        ("assets/netadmin-icon.png", "assets"),
+    ],
     hiddenimports=[],
     hookspath=[],
     runtime_hooks=[],
@@ -43,6 +47,7 @@ exe = EXE(
     upx_exclude=[],
     runtime_tmpdir=None,
     console=False,     # windowed app (no console window on Windows)
+    icon="assets/netadmin.ico",
     disable_windowed_traceback=False,
     target_arch=None,
     codesign_identity=None,

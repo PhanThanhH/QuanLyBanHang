@@ -90,6 +90,9 @@ commands/requests before anything is sent. Add `--apply` to execute.
 ```
 netadmin/
 ├─ run-gui.bat              # Windows double-click launcher for the GUI
+├─ build-exe.bat            # one-click Windows build of netadmin.exe
+├─ netadmin.spec            # PyInstaller build config (icon + bundled profiles)
+├─ assets/                  # app icon (.ico / .png) + generator script
 ├─ netadmin/
 │  ├─ cli.py                 # argparse CLI (interfaces / static-ip / profiles / run)
 │  ├─ gui.py                 # Tkinter graphical interface
