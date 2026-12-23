@@ -13,6 +13,7 @@ button (and confirm) to send anything to a device.
 
 from __future__ import annotations
 
+import sys
 import threading
 from pathlib import Path
 from typing import Dict, Optional
@@ -35,8 +36,9 @@ from .gui_support import (
     parse_port,
     result_to_lines,
 )
+from .paths import default_profile_dir
 
-DEFAULT_PROFILE_DIR = Path(__file__).resolve().parent.parent / "profiles"
+DEFAULT_PROFILE_DIR = default_profile_dir()
 
 
 class NetAdminGUI:
@@ -223,6 +225,14 @@ class NetAdminGUI:
 
 
 def main() -> int:
+    # Headless self-check (used to verify a packaged build without a display):
+    # load profiles via the frozen-aware path and report, then exit.
+    if "--selftest" in sys.argv:
+        profiles = load_profiles(DEFAULT_PROFILE_DIR)
+        print(f"selftest: profile_dir={DEFAULT_PROFILE_DIR}")
+        print(f"selftest: loaded {len(profiles)} profiles: {', '.join(profiles)}")
+        return 0 if profiles else 2
+
     root = tk.Tk()
     try:
         NetAdminGUI(root)

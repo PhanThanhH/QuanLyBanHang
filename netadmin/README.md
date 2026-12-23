@@ -43,6 +43,19 @@ mỏng trên `netadmin.core` — mọi giao tiếp đi qua đúng các engine đ
 
 > Linux: cài Tk trước nếu thiếu — `sudo apt install python3-tk`.
 
+## Đóng gói thành file .exe (Windows)
+
+Để có `netadmin.exe` bấm đúp là chạy, **không cần người dùng cuối cài Python**:
+
+1. Trên một máy **Windows** có Python 3.9+, bấm đúp **`build-exe.bat`**.
+2. Nó tự cài PyInstaller + thư viện, rồi tạo **`dist\netadmin.exe`**.
+3. Cạnh exe có thư mục `dist\profiles\` — **thêm dòng thiết bị mới = bỏ thêm file
+   `.json` vào đó**, không cần build lại.
+
+> `.exe` phải được build trên Windows (không tạo được từ Linux/macOS). Thư mục
+> `profiles/` được gói kèm làm bản dự phòng; khi chạy, app ưu tiên `profiles/`
+> đặt cạnh exe. Cấu hình đóng gói nằm trong `netadmin.spec`.
+
 ## Usage (CLI)
 
 ```bash

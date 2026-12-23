@@ -36,8 +36,9 @@ from .core.network_interface import (
     list_interfaces,
     same_subnet_host,
 )
+from .paths import default_profile_dir
 
-DEFAULT_PROFILE_DIR = Path(__file__).resolve().parent.parent / "profiles"
+DEFAULT_PROFILE_DIR = default_profile_dir()
 
 
 def _parse_vars(pairs: List[str]) -> Dict[str, str]:
