@@ -23,6 +23,7 @@ def run(
     operation_name: str,
     *,
     host: Optional[str] = None,
+    port: Optional[int] = None,
     credentials: Optional[Credentials] = None,
     variables: Optional[Dict[str, Any]] = None,
     dry_run: bool = True,
@@ -34,8 +35,8 @@ def run(
     """
     creds = credentials or Credentials()
     supplied = variables or {}
-    resolved = profile.resolve_variables(supplied)
     operation = profile.operation(operation_name)
+    resolved = profile.resolve_variables(supplied, operation)
 
     conn = profile.connection
     host = host or conn.get("host") or conn.get("base_url", "")
@@ -44,7 +45,7 @@ def run(
         return ssh_engine.run_operation(
             profile, operation, resolved,
             host=host,
-            port=int(conn.get("port", 22)),
+            port=int(port if port is not None else conn.get("port", 22)),
             username=creds.username or conn.get("username", ""),
             password=creds.password,
             key_filename=creds.key_filename,
@@ -54,7 +55,7 @@ def run(
         return telnet_engine.run_operation(
             profile, operation, resolved,
             host=host,
-            port=int(conn.get("port", 23)),
+            port=int(port if port is not None else conn.get("port", 23)),
             username=creds.username or conn.get("username", ""),
             password=creds.password or "",
             dry_run=dry_run,

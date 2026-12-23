@@ -60,6 +60,19 @@ def test_missing_required_variable_is_rejected(profiles):
         run(profiles["generic_openwrt"], "set_wifi", variables={"ssid": "X"}, dry_run=True)
 
 
+def test_get_status_does_not_require_unused_variables(profiles):
+    # get_status references no {ssid}/{wifi_password}; it must run without them.
+    result = run(profiles["generic_http_api"], "get_status", dry_run=True)
+    assert result.transport == "http"
+    assert "GET" in result.steps[0].sent
+
+
+def test_operation_referenced_variables(profiles):
+    op = profiles["generic_http_api"].operation("set_wifi")
+    assert op.referenced_variables() == {"ssid", "wifi_password"}
+    assert profiles["generic_http_api"].operation("get_status").referenced_variables() == set()
+
+
 def test_short_password_rejected(profiles):
     from netadmin.core.profile import ProfileError
     with pytest.raises(ProfileError):

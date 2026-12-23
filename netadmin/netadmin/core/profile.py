@@ -58,6 +58,26 @@ def render_template(template: str, variables: Dict[str, Any]) -> str:
     return _FORMATTER.vformat(template, (), variables)
 
 
+def extract_placeholders(value: Any) -> set:
+    """Return the set of ``{name}`` placeholders used anywhere in *value*.
+
+    Walks strings, lists and dicts (so HTTP JSON bodies are covered too).
+    Escaped ``{{`` / ``}}`` are ignored.
+    """
+    names: set = set()
+    if isinstance(value, str):
+        for _, field_name, _, _ in string.Formatter().parse(value):
+            if field_name:
+                names.add(field_name.split(".")[0].split("[")[0])
+    elif isinstance(value, list):
+        for v in value:
+            names |= extract_placeholders(v)
+    elif isinstance(value, dict):
+        for v in value.values():
+            names |= extract_placeholders(v)
+    return names
+
+
 # ---------------------------------------------------------------------------
 # Data model
 # ---------------------------------------------------------------------------
@@ -109,6 +129,18 @@ class Operation:
     name: str
     description: str = ""
     steps: List[Step] = field(default_factory=list)
+
+    def referenced_variables(self) -> set:
+        """Names of all ``{placeholders}`` used by this operation's steps."""
+        names: set = set()
+        for step in self.steps:
+            for part in (step.command, step.path):
+                names |= extract_placeholders(part or "")
+            if step.json is not None:
+                names |= extract_placeholders(step.json)
+            if step.data is not None:
+                names |= extract_placeholders(step.data)
+        return names
 
 
 @dataclass
@@ -185,11 +217,29 @@ class Profile:
         )
 
     # -- helpers ------------------------------------------------------------
-    def resolve_variables(self, supplied: Dict[str, Any]) -> Dict[str, Any]:
-        """Merge supplied values with defaults and validate against the spec."""
+    def resolve_variables(
+        self, supplied: Dict[str, Any], operation: Optional["Operation"] = None
+    ) -> Dict[str, Any]:
+        """Merge supplied values with defaults and validate against the spec.
+
+        If *operation* is given, a variable's ``required`` flag is only enforced
+        when that operation actually references the variable -- so e.g. a
+        read-only ``get_status`` need not be given the Wi-Fi password that
+        ``set_wifi`` requires.
+        """
+        referenced = operation.referenced_variables() if operation is not None else None
         resolved: Dict[str, Any] = {}
         for name, spec in self.variables.items():
             value = supplied.get(name, spec.default)
+            if referenced is not None and name not in referenced:
+                # Not used by this operation: skip the required-check, but still
+                # validate (min_length/choices) a value if one was supplied.
+                # spec.validate only raises "required" when value is None, which
+                # cannot happen here since we gate on `value is not None`.
+                if value is not None and name in supplied:
+                    spec.validate(value)
+                    resolved[name] = value
+                continue
             spec.validate(value)
             if value is not None:
                 resolved[name] = value

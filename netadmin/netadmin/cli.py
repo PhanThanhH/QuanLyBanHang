@@ -114,6 +114,7 @@ def cmd_run(args) -> int:
             profile,
             args.op,
             host=args.host,
+            port=args.port,
             credentials=creds,
             variables=_parse_vars(args.var),
             dry_run=not apply,
@@ -169,6 +170,7 @@ def build_parser() -> argparse.ArgumentParser:
     pr.add_argument("--profile", required=True)
     pr.add_argument("--op", required=True, help="Operation name from the profile")
     pr.add_argument("--host", help="Device host/IP (overrides profile default)")
+    pr.add_argument("--port", type=int, help="Device port (overrides profile default)")
     pr.add_argument("--user", help="Login username")
     pr.add_argument("--password", help="Login password (omit to be prompted)")
     pr.add_argument("--var", action="append", default=[], help="name=value (repeatable)")

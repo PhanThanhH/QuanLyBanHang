@@ -102,9 +102,16 @@ class TelnetClient:
 
     # -- IO --------------------------------------------------------------
     def read_until(self, marker: str, timeout: Optional[float] = None) -> str:  # pragma: no cover - needs device
+        """Read until *marker* appears, returning everything up to and including
+        it. On timeout, return whatever has been read so far (never fabricate
+        the marker) and keep nothing buffered."""
         marker_b = marker.encode()
         deadline = time.time() + (timeout or self.timeout)
-        while marker_b not in self._buf and time.time() < deadline:
+        while marker_b not in self._buf:
+            remaining = deadline - time.time()
+            if remaining <= 0:
+                break
+            self._sock.settimeout(remaining)
             try:
                 chunk = self._sock.recv(4096)
             except socket.timeout:
@@ -112,14 +119,13 @@ class TelnetClient:
             if not chunk:
                 break
             self._buf += self._strip_negotiation(chunk, self._sock)
-        data, _, rest = self._buf.partition(marker_b)
-        self._buf = rest if marker_b in (data + marker_b + rest) else self._buf
-        if marker_b in (data + marker_b):
-            self._buf = rest
-            return (data + marker_b).decode("utf-8", "replace")
-        out = self._buf.decode("utf-8", "replace")
-        self._buf = b""
-        return out
+        idx = self._buf.find(marker_b)
+        if idx == -1:
+            out, self._buf = self._buf, b""
+            return out.decode("utf-8", "replace")
+        end = idx + len(marker_b)
+        out, self._buf = self._buf[:end], self._buf[end:]
+        return out.decode("utf-8", "replace")
 
     def send_line(self, line: str) -> None:  # pragma: no cover - needs device
         self._sock.sendall(line.encode() + b"\r\n")

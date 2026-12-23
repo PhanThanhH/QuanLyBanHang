@@ -49,6 +49,10 @@ python -m netadmin run --profile generic_openwrt --op set_wifi \
 # Actually apply it (prompts for the password unless --password is given)
 python -m netadmin run --profile generic_openwrt --op set_wifi \
     --host 192.168.1.1 --user root --var ssid="Home" --var wifi_password="supersecret" --apply
+
+# Override the port for a device on a non-standard port
+python -m netadmin run --profile legacy_telnet_ap --op get_status \
+    --host 192.168.1.1 --port 2323 --user admin --apply
 ```
 
 **Dry-run is the default** for `run` and `static-ip`. You always see the exact
@@ -126,9 +130,15 @@ optional `connection` block of defaults, declared `variables`, and named
 ## Tests
 
 ```bash
-python -m pytest -q
+python -m pytest -q      # 30 tests
 ```
 
-Covers templating, variable validation, profile loading, subnet maths, static-IP
-command generation (per-OS), Telnet IAC stripping, and full dry-run rendering for
-all three transports. No network or hardware required.
+Covers templating, variable validation (including operation-aware required
+checks), profile loading, subnet maths, static-IP command generation (per-OS),
+Telnet IAC stripping, and full dry-run rendering for all three transports.
+
+`tests/test_integration_live.py` additionally spins up **mock HTTP and Telnet
+devices in-process** and drives netadmin against them with `--apply` (real IO,
+not dry-run), proving the transport engines actually change device state. No
+external network or hardware required (the HTTP test skips if `requests` is not
+installed).
