@@ -29,7 +29,21 @@ pip install -e ".[all]"     # add SSH (paramiko), HTTP (requests), discovery (ps
 
 Python 3.9+.
 
-## Usage
+## Giao diện đồ hoạ (GUI)
+
+Nếu muốn bấm chuột thay vì gõ lệnh:
+
+- **Windows:** bấm đúp `run-gui.bat` (cần Python 3.9+ từ python.org — đã kèm Tkinter).
+- **Mọi nền tảng:** `python -m netadmin.gui`
+
+Cửa sổ cho phép chọn profile + thao tác, nhập host/port/tài khoản/mật khẩu và các
+thông số (SSID, mật khẩu Wi-Fi…), rồi **Xem trước (Dry-run)** hoặc **Thực thi
+(Apply)**. Apply luôn hỏi xác nhận trước khi gửi xuống thiết bị. GUI chỉ là lớp vỏ
+mỏng trên `netadmin.core` — mọi giao tiếp đi qua đúng các engine đã kiểm thử của CLI.
+
+> Linux: cài Tk trước nếu thiếu — `sudo apt install python3-tk`.
+
+## Usage (CLI)
 
 ```bash
 # Discover LAN interfaces (wired/LAN-like only)
@@ -62,8 +76,11 @@ commands/requests before anything is sent. Add `--apply` to execute.
 
 ```
 netadmin/
+├─ run-gui.bat              # Windows double-click launcher for the GUI
 ├─ netadmin/
 │  ├─ cli.py                 # argparse CLI (interfaces / static-ip / profiles / run)
+│  ├─ gui.py                 # Tkinter graphical interface
+│  ├─ gui_support.py         # Tk-free GUI logic (unit-tested)
 │  └─ core/
 │     ├─ profile.py          # load + validate JSON profiles, safe {name} templating
 │     ├─ network_interface.py# NIC discovery (psutil → ip → sysfs), static IP, ping
