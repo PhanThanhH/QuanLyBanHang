@@ -1,0 +1,134 @@
+# netadmin — plugin-based LAN device management
+
+A small, self-contained tool for administering network devices **you own and
+have credentials for**, over standard management protocols: **SSH**, **Telnet**,
+and **HTTP/REST**.
+
+Each device family is described by a plain JSON *profile*. Adding a new device
+is purely additive — drop a JSON file into `profiles/`, no Python changes. The
+core library has no hard dependencies; the optional transport libraries are only
+needed to actually talk to a device (dry-run and all tests work without them).
+
+## Scope
+
+This tool performs **standard administration** against devices you control:
+read status, back up config, set the Wi-Fi SSID/passphrase through the device's
+own documented CLI or API, reboot. It supplies your credentials to the device's
+normal management interface. It does **not** do anything that circumvents a
+device's or network operator's authentication — no identity (MAC/serial)
+spoofing, no lock-bypass, no firmware/bootloader tampering. Use it on your own
+equipment, or where you have explicit authorization.
+
+## Install
+
+```bash
+cd netadmin
+pip install -e .            # core + CLI only
+pip install -e ".[all]"     # add SSH (paramiko), HTTP (requests), discovery (psutil)
+```
+
+Python 3.9+.
+
+## Usage
+
+```bash
+# Discover LAN interfaces (wired/LAN-like only)
+python -m netadmin interfaces --lan-only
+
+# Give your PC a static IP on the device's subnet (dry-run unless --apply)
+python -m netadmin static-ip eth0 192.168.1.1
+python -m netadmin static-ip eth0 192.168.1.1 --apply     # needs root/admin
+
+# List device profiles and their operations
+python -m netadmin profiles -v
+
+# Preview exactly what an operation would send — nothing touches the device
+python -m netadmin run --profile generic_openwrt --op set_wifi \
+    --host 192.168.1.1 --var ssid="Home" --var wifi_password="supersecret"
+
+# Actually apply it (prompts for the password unless --password is given)
+python -m netadmin run --profile generic_openwrt --op set_wifi \
+    --host 192.168.1.1 --user root --var ssid="Home" --var wifi_password="supersecret" --apply
+```
+
+**Dry-run is the default** for `run` and `static-ip`. You always see the exact
+commands/requests before anything is sent. Add `--apply` to execute.
+
+## Architecture
+
+```
+netadmin/
+├─ netadmin/
+│  ├─ cli.py                 # argparse CLI (interfaces / static-ip / profiles / run)
+│  └─ core/
+│     ├─ profile.py          # load + validate JSON profiles, safe {name} templating
+│     ├─ network_interface.py# NIC discovery (psutil → ip → sysfs), static IP, ping
+│     ├─ ssh_engine.py       # SSH transport (paramiko)
+│     ├─ telnet_engine.py    # Telnet transport (self-contained client; no telnetlib)
+│     ├─ http_api.py         # HTTP/REST transport (requests)
+│     ├─ session.py          # picks a transport for a profile and runs an operation
+│     └─ result.py           # uniform OperationResult / StepResult
+├─ profiles/                 # one JSON file per device family (the "plugins")
+└─ tests/                    # 26 unit + dry-run tests, no hardware needed
+```
+
+The transport engines share one contract: given a `Profile`, an `Operation`, and
+resolved variables, render the steps and (unless `dry_run`) execute them,
+returning an `OperationResult`. `session.run()` is the single entry point.
+
+## Profile format
+
+A profile is JSON with `id`, `name`, `transport` (`ssh`|`telnet`|`http`), an
+optional `connection` block of defaults, declared `variables`, and named
+`operations` built from ordered `steps`.
+
+```json
+{
+  "id": "generic_openwrt",
+  "name": "Generic OpenWrt router (SSH)",
+  "transport": "ssh",
+  "connection": { "host": "192.168.1.1", "port": 22, "username": "root" },
+  "variables": {
+    "ssid": { "required": true },
+    "wifi_password": { "required": true, "secret": true, "min_length": 8 }
+  },
+  "operations": {
+    "set_wifi": {
+      "description": "Set SSID and WPA2 passphrase",
+      "steps": [
+        { "command": "uci set wireless.@wifi-iface[0].ssid='{ssid}'" },
+        { "command": "uci set wireless.@wifi-iface[0].key='{wifi_password}'" },
+        { "command": "uci commit wireless" },
+        { "command": "wifi reload" }
+      ]
+    }
+  }
+}
+```
+
+- `{name}` placeholders are filled from `variables`; an unknown placeholder is a
+  hard error (no half-rendered commands).
+- Steps for `http` use `method` + `path` (+ optional `json` body) instead of
+  `command`.
+- `expect` on a step marks a substring the output must contain to count as OK.
+- **Never** put passwords in a profile — credentials are supplied at runtime.
+  (A test enforces this.)
+
+### Add a new device
+
+1. Copy the closest template (`generic_ssh_router.json`, `generic_http_api.json`,
+   or `legacy_telnet_ap.json`).
+2. Set `id`/`name`/`connection` and translate the operations to your device's
+   **documented** CLI or API commands.
+3. `python -m netadmin profiles -v` to confirm it loads, then `run ... ` (dry-run)
+   to review the rendered commands before applying.
+
+## Tests
+
+```bash
+python -m pytest -q
+```
+
+Covers templating, variable validation, profile loading, subnet maths, static-IP
+command generation (per-OS), Telnet IAC stripping, and full dry-run rendering for
+all three transports. No network or hardware required.

@@ -1,0 +1,60 @@
+{
+  "id": "generic_openwrt",
+  "name": "Generic OpenWrt router (SSH)",
+  "transport": "ssh",
+  "description": "Standard OpenWrt device administered over SSH using documented uci commands. Works with any router running OpenWrt that you administer.",
+  "connection": {
+    "host": "192.168.1.1",
+    "port": 22,
+    "username": "root"
+  },
+  "variables": {
+    "ssid": {
+      "required": true,
+      "description": "Wi-Fi network name"
+    },
+    "wifi_password": {
+      "required": true,
+      "secret": true,
+      "min_length": 8,
+      "description": "WPA2 passphrase (>= 8 chars)"
+    },
+    "iface_index": {
+      "default": "0",
+      "description": "Index of the wifi-iface section to change"
+    }
+  },
+  "operations": {
+    "get_status": {
+      "description": "Show system identity, uptime and wireless status",
+      "steps": [
+        {"command": "ubus call system board", "description": "device/board info"},
+        {"command": "uptime", "description": "uptime"},
+        {"command": "iwinfo", "description": "wireless radios"}
+      ]
+    },
+    "backup_config": {
+      "description": "Create a sysupgrade backup archive on the device",
+      "steps": [
+        {"command": "sysupgrade -b /tmp/backup-$(date +%Y%m%d).tar.gz", "description": "write backup"},
+        {"command": "ls -l /tmp/backup-*.tar.gz", "description": "confirm backup", "expect": "backup-"}
+      ]
+    },
+    "set_wifi": {
+      "description": "Set SSID and WPA2 passphrase, then reload wifi",
+      "steps": [
+        {"command": "uci set wireless.@wifi-iface[{iface_index}].ssid='{ssid}'", "description": "set SSID"},
+        {"command": "uci set wireless.@wifi-iface[{iface_index}].encryption='psk2'", "description": "ensure WPA2"},
+        {"command": "uci set wireless.@wifi-iface[{iface_index}].key='{wifi_password}'", "description": "set passphrase"},
+        {"command": "uci commit wireless", "description": "commit"},
+        {"command": "wifi reload", "description": "apply"}
+      ]
+    },
+    "reboot": {
+      "description": "Reboot the device",
+      "steps": [
+        {"command": "reboot", "description": "reboot"}
+      ]
+    }
+  }
+}
