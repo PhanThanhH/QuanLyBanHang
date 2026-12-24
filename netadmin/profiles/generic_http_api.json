@@ -1,0 +1,35 @@
+{
+  "id": "generic_http_api",
+  "name": "Generic HTTP/REST managed device",
+  "transport": "http",
+  "description": "Template for devices with a documented REST management API over the LAN. Adapt paths and bodies to your device's API reference.",
+  "connection": {
+    "base_url": "http://192.168.1.1",
+    "username": "admin",
+    "verify_tls": true
+  },
+  "variables": {
+    "ssid": {"required": true, "description": "Wi-Fi network name"},
+    "wifi_password": {"required": true, "secret": true, "min_length": 8}
+  },
+  "operations": {
+    "get_status": {
+      "description": "Fetch device status JSON",
+      "steps": [
+        {"method": "GET", "path": "/api/v1/system/status", "description": "status"}
+      ]
+    },
+    "set_wifi": {
+      "description": "Update the Wi-Fi SSID and passphrase via the device API",
+      "steps": [
+        {
+          "method": "POST",
+          "path": "/api/v1/wifi/2g",
+          "json": {"ssid": "{ssid}", "passphrase": "{wifi_password}", "security": "wpa2-psk"},
+          "description": "set 2.4GHz wifi",
+          "expect": "ok"
+        }
+      ]
+    }
+  }
+}

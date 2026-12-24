@@ -1,0 +1,32 @@
+{
+  "id": "generic_ssh_router",
+  "name": "Generic SSH CLI router",
+  "transport": "ssh",
+  "description": "Template for any router/switch/AP exposing a standard SSH CLI you have credentials for. Copy this file and adapt the commands to your device's documented CLI.",
+  "connection": {
+    "host": "192.168.1.1",
+    "port": 22,
+    "username": "admin"
+  },
+  "variables": {
+    "ssid": {"required": true, "description": "Wi-Fi network name"},
+    "wifi_password": {"required": true, "secret": true, "min_length": 8}
+  },
+  "operations": {
+    "get_status": {
+      "description": "Show version and interface summary",
+      "steps": [
+        {"command": "show version", "description": "firmware/version"},
+        {"command": "show interfaces", "description": "interfaces"}
+      ]
+    },
+    "set_wifi": {
+      "description": "Example: set SSID/password via a vendor CLI (adapt to your device)",
+      "steps": [
+        {"command": "config wifi ssid \"{ssid}\"", "description": "set SSID"},
+        {"command": "config wifi key \"{wifi_password}\"", "description": "set key"},
+        {"command": "write memory", "description": "persist config", "expect": "OK"}
+      ]
+    }
+  }
+}

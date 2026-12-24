@@ -1,0 +1,5 @@
+# Optional runtime dependencies. The library imports and all dry-run/unit
+# tests work without them; they are only needed to actually talk to devices.
+paramiko>=3.0      # SSH transport
+requests>=2.28     # HTTP transport
+psutil>=5.9        # richer cross-platform interface discovery

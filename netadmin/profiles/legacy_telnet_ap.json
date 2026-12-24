@@ -1,0 +1,34 @@
+{
+  "id": "legacy_telnet_ap",
+  "name": "Legacy Telnet-only access point",
+  "transport": "telnet",
+  "description": "Template for legacy LAN gear that only exposes a Telnet management CLI. Telnet is unencrypted - use only on a trusted directly-connected LAN, and prefer SSH where available.",
+  "connection": {
+    "host": "192.168.1.1",
+    "port": 23,
+    "username": "admin",
+    "login_prompt": "login:",
+    "password_prompt": "Password:",
+    "prompt": "#"
+  },
+  "variables": {
+    "ssid": {"required": true, "description": "Wi-Fi network name"},
+    "wifi_password": {"required": true, "secret": true, "min_length": 8}
+  },
+  "operations": {
+    "get_status": {
+      "description": "Show system info",
+      "steps": [
+        {"command": "show system", "description": "system info"}
+      ]
+    },
+    "set_wifi": {
+      "description": "Example: set SSID/password via legacy CLI (adapt to your device)",
+      "steps": [
+        {"command": "set wlan ssid {ssid}", "description": "set SSID"},
+        {"command": "set wlan key {wifi_password}", "description": "set key"},
+        {"command": "save", "description": "persist", "expect": "done"}
+      ]
+    }
+  }
+}
