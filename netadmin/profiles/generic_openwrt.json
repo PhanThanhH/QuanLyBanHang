@@ -2,31 +2,34 @@
   "id": "generic_openwrt",
   "name": "Generic OpenWrt router (SSH)",
   "transport": "ssh",
-  "description": "Standard OpenWrt device administered over SSH using documented uci commands. Works with any router running OpenWrt that you administer.",
+  "description": "Standard OpenWrt device administered over SSH using documented uci commands. Works with any router running OpenWrt that you administer. (No identity/serial changes — standard admin only.)",
   "connection": {
     "host": "192.168.1.1",
     "port": 22,
     "username": "root"
   },
   "variables": {
-    "ssid": {
-      "required": true,
-      "description": "Wi-Fi network name"
-    },
-    "wifi_password": {
-      "required": true,
-      "secret": true,
-      "min_length": 8,
-      "description": "WPA2 passphrase (>= 8 chars)"
-    },
-    "iface_index": {
-      "default": "0",
-      "description": "Index of the wifi-iface section to change"
-    }
+    "ssid": {"required": true, "description": "Wi-Fi network name"},
+    "wifi_password": {"required": true, "secret": true, "min_length": 8, "description": "WPA2 passphrase (>= 8 chars)"},
+    "iface_index": {"default": "0", "description": "Index of the wifi-iface section"},
+    "radio": {"default": "radio0", "description": "Radio section, e.g. radio0 (2.4GHz) or radio1 (5GHz)"},
+    "channel": {"description": "Wi-Fi channel number, or 'auto'"},
+    "radio_disabled": {"choices": ["0", "1"], "description": "Tắt sóng radio: 1 = tắt, 0 = bật"},
+    "hidden": {"choices": ["0", "1"], "description": "Ẩn SSID: 1 = ẩn, 0 = hiện"},
+    "lan_ip": {"description": "Địa chỉ IP LAN mới, ví dụ 192.168.2.1"},
+    "lan_netmask": {"default": "255.255.255.0", "description": "Subnet mask"},
+    "dhcp_ignore": {"choices": ["0", "1"], "description": "DHCP server LAN: 0 = bật, 1 = tắt"},
+    "macfilter_mode": {"choices": ["disable", "allow", "deny"], "description": "Chế độ lọc MAC"},
+    "mac": {"description": "Địa chỉ MAC trong danh sách lọc, ví dụ 00:11:22:33:44:55"},
+    "pf_name": {"default": "pf_rule", "description": "Tên luật port-forward"},
+    "pf_proto": {"choices": ["tcp", "udp", "tcp udp"], "default": "tcp", "description": "Giao thức"},
+    "pf_ext_port": {"description": "Cổng ngoài (WAN)"},
+    "pf_dest_ip": {"description": "IP thiết bị nội bộ nhận chuyển tiếp"},
+    "pf_dest_port": {"description": "Cổng nội bộ (LAN)"}
   },
   "operations": {
     "get_status": {
-      "description": "Show system identity, uptime and wireless status",
+      "description": "Xem thông tin thiết bị, uptime, sóng Wi-Fi",
       "steps": [
         {"command": "ubus call system board", "description": "device/board info"},
         {"command": "uptime", "description": "uptime"},
@@ -34,14 +37,14 @@
       ]
     },
     "backup_config": {
-      "description": "Create a sysupgrade backup archive on the device",
+      "description": "Tạo bản sao lưu cấu hình trên thiết bị",
       "steps": [
         {"command": "sysupgrade -b /tmp/backup-$(date +%Y%m%d).tar.gz", "description": "write backup"},
         {"command": "ls -l /tmp/backup-*.tar.gz", "description": "confirm backup", "expect": "backup-"}
       ]
     },
     "set_wifi": {
-      "description": "Set SSID and WPA2 passphrase, then reload wifi",
+      "description": "Đổi tên Wi-Fi (SSID) và mật khẩu WPA2",
       "steps": [
         {"command": "uci set wireless.@wifi-iface[{iface_index}].ssid='{ssid}'", "description": "set SSID"},
         {"command": "uci set wireless.@wifi-iface[{iface_index}].encryption='psk2'", "description": "ensure WPA2"},
@@ -50,8 +53,74 @@
         {"command": "wifi reload", "description": "apply"}
       ]
     },
+    "set_channel": {
+      "description": "Đổi kênh Wi-Fi của một radio",
+      "steps": [
+        {"command": "uci set wireless.{radio}.channel='{channel}'", "description": "set channel"},
+        {"command": "uci commit wireless", "description": "commit"},
+        {"command": "wifi reload", "description": "apply"}
+      ]
+    },
+    "toggle_band": {
+      "description": "Bật/tắt một băng tần (radio)",
+      "steps": [
+        {"command": "uci set wireless.{radio}.disabled='{radio_disabled}'", "description": "set radio disabled flag"},
+        {"command": "uci commit wireless", "description": "commit"},
+        {"command": "wifi reload", "description": "apply"}
+      ]
+    },
+    "hide_ssid": {
+      "description": "Ẩn hoặc hiện SSID",
+      "steps": [
+        {"command": "uci set wireless.@wifi-iface[{iface_index}].hidden='{hidden}'", "description": "set hidden flag"},
+        {"command": "uci commit wireless", "description": "commit"},
+        {"command": "wifi reload", "description": "apply"}
+      ]
+    },
+    "set_mac_filter": {
+      "description": "Đặt chế độ lọc MAC và thêm 1 địa chỉ vào danh sách",
+      "steps": [
+        {"command": "uci set wireless.@wifi-iface[{iface_index}].macfilter='{macfilter_mode}'", "description": "set filter mode"},
+        {"command": "uci add_list wireless.@wifi-iface[{iface_index}].maclist='{mac}'", "description": "add MAC to list"},
+        {"command": "uci commit wireless", "description": "commit"},
+        {"command": "wifi reload", "description": "apply"}
+      ]
+    },
+    "set_lan_ip": {
+      "description": "Đổi dải IP LAN (sẽ khởi động lại network — mất kết nối tạm thời)",
+      "steps": [
+        {"command": "uci set network.lan.ipaddr='{lan_ip}'", "description": "set LAN IP"},
+        {"command": "uci set network.lan.netmask='{lan_netmask}'", "description": "set netmask"},
+        {"command": "uci commit network", "description": "commit"},
+        {"command": "/etc/init.d/network restart", "description": "restart network"}
+      ]
+    },
+    "toggle_dhcp": {
+      "description": "Bật/tắt DHCP server trên LAN",
+      "steps": [
+        {"command": "uci set dhcp.lan.ignore='{dhcp_ignore}'", "description": "set dhcp ignore flag"},
+        {"command": "uci commit dhcp", "description": "commit"},
+        {"command": "/etc/init.d/dnsmasq restart", "description": "restart dnsmasq"}
+      ]
+    },
+    "add_port_forward": {
+      "description": "Thêm luật chuyển tiếp cổng (port-forward) từ WAN vào thiết bị LAN",
+      "steps": [
+        {"command": "uci add firewall redirect", "description": "new redirect"},
+        {"command": "uci set firewall.@redirect[-1].name='{pf_name}'", "description": "name"},
+        {"command": "uci set firewall.@redirect[-1].target='DNAT'", "description": "target"},
+        {"command": "uci set firewall.@redirect[-1].src='wan'", "description": "source zone"},
+        {"command": "uci set firewall.@redirect[-1].dest='lan'", "description": "dest zone"},
+        {"command": "uci set firewall.@redirect[-1].proto='{pf_proto}'", "description": "protocol"},
+        {"command": "uci set firewall.@redirect[-1].src_dport='{pf_ext_port}'", "description": "external port"},
+        {"command": "uci set firewall.@redirect[-1].dest_ip='{pf_dest_ip}'", "description": "internal IP"},
+        {"command": "uci set firewall.@redirect[-1].dest_port='{pf_dest_port}'", "description": "internal port"},
+        {"command": "uci commit firewall", "description": "commit"},
+        {"command": "/etc/init.d/firewall restart", "description": "apply"}
+      ]
+    },
     "reboot": {
-      "description": "Reboot the device",
+      "description": "Khởi động lại thiết bị",
       "steps": [
         {"command": "reboot", "description": "reboot"}
       ]

@@ -176,9 +176,13 @@ class NetAdminGUI:
             ttk.Label(self.vars_frame, text=mask_secret_label(spec)).grid(
                 row=i, column=0, sticky="w", pady=2)
             var = tk.StringVar(value="" if spec.default is None else str(spec.default))
-            entry = ttk.Entry(self.vars_frame, textvariable=var, width=36,
-                              show="•" if spec.secret else "")
-            entry.grid(row=i, column=1, sticky="w", padx=8)
+            if spec.choices:
+                widget = ttk.Combobox(self.vars_frame, textvariable=var, width=34,
+                                      state="readonly", values=[str(c) for c in spec.choices])
+            else:
+                widget = ttk.Entry(self.vars_frame, textvariable=var, width=36,
+                                   show="•" if spec.secret else "")
+            widget.grid(row=i, column=1, sticky="w", padx=8)
             self.var_entries[spec.name] = var
 
     # -- run ------------------------------------------------------------

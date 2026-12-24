@@ -43,6 +43,16 @@ mỏng trên `netadmin.core` — mọi giao tiếp đi qua đúng các engine đ
 
 > Linux: cài Tk trước nếu thiếu — `sudo apt install python3-tk`.
 
+## Thao tác có sẵn (profile OpenWrt tham chiếu)
+
+`get_status`, `backup_config`, `set_wifi` (đổi SSID + mật khẩu), `set_channel`
+(đổi kênh), `toggle_band` (bật/tắt băng tần), `hide_ssid` (ẩn/hiện SSID),
+`set_mac_filter` (lọc MAC), `set_lan_ip` (đổi dải IP LAN), `toggle_dhcp`
+(bật/tắt DHCP), `add_port_forward` (chuyển tiếp cổng), `reboot`.
+
+Các dòng khác: sao chép một profile mẫu và dịch các lệnh sang CLI/API của thiết bị
+đó. **Không hỗ trợ** đổi MAC/Serial Number (giả mạo danh tính thiết bị) — có chủ đích.
+
 ## Đóng gói thành file .exe (Windows)
 
 Để có `netadmin.exe` bấm đúp là chạy, **không cần người dùng cuối cài Python**:
